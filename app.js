@@ -1,6 +1,8 @@
 // Clippers Scoreboard. Plain JavaScript with no build step.
 // Scores and stats come from ESPN's public feeds.
 
+import { initExtras } from './extras.js';
+
 const TEAM_ID = '12';
 const SITE = 'https://site.web.api.espn.com/apis/site/v2/sports/basketball/nba';
 const STANDINGS_URL = 'https://site.web.api.espn.com/apis/v2/sports/basketball/nba/standings';
@@ -286,6 +288,15 @@ function downloadIcs(g) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+/* ---------- extras: analytics, charts, preview ---------- */
+
+const X = initExtras({
+  el, getJSON, SITE, TEAM_ID, state, fold, tableWrap, resultBadge, logoImg, newWindowLink, stamp, errorBox,
+  fmtLong, fmtTime, fmtDate, countdown, statsToggle,
+  loadStandings: () => loadStandings(),
+  selectTab: (name) => selectTab(name),
+});
+
 /* ---------- tabs ---------- */
 
 const tabs = [...document.querySelectorAll('[role="tab"]')];
@@ -294,6 +305,7 @@ const renderers = {
   schedule: () => renderSchedule(),
   players: () => renderPlayers(),
   standings: () => renderStandings(),
+  insights: () => X.renderInsights(),
   news: () => renderNews(),
   watch: () => renderWatch(),
 };
@@ -383,7 +395,11 @@ async function refreshGame() {
     if (featured) {
       try { summary = await getJSON(`${SITE}/summary?event=${featured.id}`); } catch { /* show the score only */ }
     }
-    renderGame(featured, summary, next, Boolean(pinned));
+    let preview = null;
+    if (next && !pinned && !(featured && featured.state === 'in')) {
+      try { preview = await X.loadPreview(next); } catch { /* show the short version */ }
+    }
+    renderGame(featured, summary, next, Boolean(pinned), preview, games);
 
     const live = featured && featured.state === 'in' && !pinned;
     const soon = next && next.date.getTime() - Date.now() < 30 * 60e3;
@@ -395,7 +411,7 @@ async function refreshGame() {
   }
 }
 
-function renderGame(game, summary, next, pinned) {
+function renderGame(game, summary, next, pinned, preview, games) {
   const body = $('#game-body');
   // Remember scroll positions and focus so a live refresh does not interrupt reading.
   const scrolls = [...body.querySelectorAll('.table-wrap')].map((n) => n.scrollLeft);
@@ -412,9 +428,12 @@ function renderGame(game, summary, next, pinned) {
   } else {
     out.push(scoreCard(game, summary));
   }
-  if (next && !pinned && (!game || game.state !== 'in')) out.push(nextCard(next));
+  if (next && !pinned && (!game || game.state !== 'in')) out.push(X.matchupPreview(next, preview, games || []));
   if (game && summary) {
-    out.push(boxScoreSection(summary), teamStatsSection(game, summary), playsSection(game, summary));
+    out.push(el('h3', {}, pinned || game.state !== 'in' ? 'Game details' : 'Live details'),
+      boxScoreSection(summary), teamStatsSection(game, summary),
+      X.shotChartSection(game, summary, () => refreshGame()), X.winProbSection(game, summary),
+      playsSection(game, summary));
   } else if (game) {
     out.push(el('p', { class: 'empty' }, 'Detailed stats are not available for this game yet.'));
   }
@@ -504,19 +523,6 @@ function scoreCard(game, summary) {
 function pick(t) {
   // Keep only fields that have a value, so we do not erase good data.
   return Object.fromEntries(Object.entries(t).filter(([, v]) => v != null && v !== '' && !(Array.isArray(v) && !v.length)));
-}
-
-function nextCard(g) {
-  return el('section', { class: 'card', 'aria-labelledby': 'next-heading' },
-    el('h3', { id: 'next-heading', style: 'margin-top:0' }, 'Next game'),
-    el('p', {}, el('span', { class: 'team-cell' }, logoImg(g.them, 24),
-      el('strong', {}, `${g.home ? 'vs' : 'at'} ${g.them.name}`))),
-    el('p', {}, `${fmtLong.format(g.date)} at ${g.timeValid ? fmtTime.format(g.date) : 'a time to be announced'}`,
-      el('br'), el('span', { class: 'muted' }, [g.venue, g.city].filter(Boolean).join(', '))),
-    g.timeValid ? el('p', { class: 'countdown', role: 'timer' }, `Tip-off in ${countdown(g.date)}`) : null,
-    el('p', {}, el('strong', {}, 'Watch on '), g.broadcasts.length ? g.broadcasts.map((b) => b.name).join(', ') : 'Channel to be announced'),
-    el('div', { class: 'btn-row' },
-      el('button', { class: 'btn', type: 'button', onclick: () => selectTab('watch') }, 'How to watch and tickets')));
 }
 
 const TEAM_STATS = [
@@ -772,22 +778,31 @@ async function renderPlayers() {
 
 /* ---------- Standings tab ---------- */
 
+let standingsCache = null;
+async function loadStandings() {
+  if (standingsCache && Date.now() - standingsCache.at < 5 * 60e3) return standingsCache.confs;
+  const data = await getJSON(STANDINGS_URL);
+  const confs = (data.children || []).map((c) => ({
+    name: c.name,
+    rows: (c.standings?.entries || []).map((e) => {
+      const stat = (n) => e.stats?.find((s) => s.name === n || s.type === n)?.displayValue ?? '-';
+      return {
+        id: String(e.team?.id), name: e.team?.displayName || '', short: e.team?.shortDisplayName || e.team?.displayName || '', logo: e.team?.logos?.[0]?.href || '',
+        seed: parseInt(stat('playoffSeed'), 10) || 99, w: stat('wins'), l: stat('losses'), pct: stat('winPercent'),
+        gb: stat('gamesBehind'), home: stat('home'), road: stat('road'), l10: stat('lasttengames'), streak: stat('streak'),
+      };
+    }).sort((a, b) => a.seed - b.seed),
+  }));
+  confs.sort((a, b) => Number(b.rows.some((r) => r.id === TEAM_ID)) - Number(a.rows.some((r) => r.id === TEAM_ID)));
+
+  standingsCache = { at: Date.now(), confs };
+  return confs;
+}
+
 async function renderStandings() {
   const body = $('#standings-body');
   try {
-    const data = await getJSON(STANDINGS_URL);
-    const confs = (data.children || []).map((c) => ({
-      name: c.name,
-      rows: (c.standings?.entries || []).map((e) => {
-        const stat = (n) => e.stats?.find((s) => s.name === n || s.type === n)?.displayValue ?? '-';
-        return {
-          id: String(e.team?.id), name: e.team?.displayName || '', short: e.team?.shortDisplayName || e.team?.displayName || '', logo: e.team?.logos?.[0]?.href || '',
-          seed: parseInt(stat('playoffSeed'), 10) || 99, w: stat('wins'), l: stat('losses'), pct: stat('winPercent'),
-          gb: stat('gamesBehind'), home: stat('home'), road: stat('road'), l10: stat('lasttengames'), streak: stat('streak'),
-        };
-      }).sort((a, b) => a.seed - b.seed),
-    }));
-    confs.sort((a, b) => Number(b.rows.some((r) => r.id === TEAM_ID)) - Number(a.rows.some((r) => r.id === TEAM_ID)));
+    const confs = await loadStandings();
 
     const out = [];
     const conf = confs[0];

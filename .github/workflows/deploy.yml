@@ -30,10 +30,13 @@ jobs:
       - name: Gather the latest Clippers headlines
         run: node scripts/fetch-news.mjs data/news.json
         continue-on-error: true
+      - name: Calculate season insights
+        run: node scripts/build-insights.mjs data/insights.json
+        continue-on-error: true
       - name: Collect the site files
         run: |
           mkdir _site
-          cp -r index.html styles.css app.js manifest.webmanifest icons fonts data _site/
+          cp -r index.html styles.css app.js extras.js manifest.webmanifest icons fonts data _site/
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
