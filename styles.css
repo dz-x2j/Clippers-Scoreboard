@@ -401,3 +401,142 @@ table.tight tbody th { overflow-wrap: break-word; }
 .cal-row { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
 .cal-row .gc-label { grid-column: 1 / -1; margin: 0; }
 .cal-row .btn { width: 100%; }
+
+/* =====================================================================
+   Retro theme. Inspired by late 1980s and 1990s Clippers gear:
+   royal blue, bright red, cream, chunky lettering and screen-print shadows.
+   ===================================================================== */
+@font-face {
+  font-family: "Bowlby One";
+  src: url("fonts/bowlby-one.woff2") format("woff2");
+  font-weight: 400; font-style: normal; font-display: swap;
+}
+
+:root {
+  --display: "Bowlby One", "Arial Black", Impact, system-ui, sans-serif;
+  --ink: #14213d;
+  --royal: #0b4fa8;
+  --naval: #0b4fa8;
+  --ember: #d0213a;
+  --orange: #f26b21;
+  --bg: #ece9e2;
+  --surface: #fffdf8;
+  --surface-2: #e4dfd3;
+  --text: #14213d;
+  --muted: #474c5c;
+  --accent: #b5122b;
+  --link: #0b4fa8;
+  --border: #14213d;
+  --win: #0b6b3a;
+  --loss: #b5122b;
+  --header-bg: #0b4fa8;
+  --header-muted: #e6eefb;
+  --focus: #0b4fa8;
+  --highlight: #ffe1dd;
+  --shadow: #14213d;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0a1630;
+    --surface: #11254f;
+    --surface-2: #1c3670;
+    --text: #fbf6ea;
+    --muted: #c6cee0;
+    --accent: #ff9aa8;
+    --link: #a8cbff;
+    --border: #9db2e0;
+    --win: #7be0a8;
+    --loss: #ff9aa8;
+    --focus: #a8cbff;
+    --highlight: #4d1728;
+    --shadow: #000000;
+  }
+}
+
+/* Faint halftone dots, like an old printed program */
+body { background-image: radial-gradient(color-mix(in srgb, var(--text) 9%, transparent) 1px, transparent 1.2px); background-size: 9px 9px; }
+
+/* Header */
+.site-header { border-bottom: 0; box-shadow: none; }
+.site-header::before { background: radial-gradient(rgba(255, 255, 255, 0.22) 1.6px, transparent 1.8px) 0 0 / 11px 11px; opacity: 1;
+  -webkit-mask-image: linear-gradient(100deg, transparent 30%, #000); mask-image: linear-gradient(100deg, transparent 30%, #000); }
+.site-header::after { content: ""; display: block; height: 14px;
+  background: linear-gradient(var(--ember) 0 4px, #fffdf8 4px 7px, var(--ember) 7px 11px, #fffdf8 11px 14px); }
+.header-row img.mark { width: 5.25rem; height: 3.5rem; }
+h1 { font-family: var(--display); font-weight: 400; font-style: italic; letter-spacing: 0.02em; font-size: 1.5rem;
+  text-shadow: 3px 3px 0 var(--ember); }
+h2 { font-family: var(--display); font-weight: 400; font-style: italic; text-transform: uppercase; letter-spacing: 0.02em;
+  color: var(--link); text-shadow: 2px 2px 0 color-mix(in srgb, var(--ember) 55%, transparent); }
+h3 { text-transform: uppercase; font-style: italic; font-weight: 800; letter-spacing: 0.03em; border-left-width: 0; padding-left: 0; }
+h3::before { content: ""; display: inline-block; width: 1.5rem; height: 0.7em; margin-right: 0.5rem; vertical-align: 0.02em;
+  background: linear-gradient(var(--ember) 0 22%, transparent 22% 39%, var(--ember) 39% 61%, transparent 61% 78%, var(--ember) 78%); }
+.card > h3::before, .news-item h3::before, summary h3::before { display: none; }
+@media (max-width: 46rem) { h1 { font-size: 1.2rem; } .header-row img.mark { width: 4.2rem; height: 2.8rem; } }
+@media (max-width: 23rem) { h1 { font-size: 1.05rem; } }
+
+/* Screen-print look: ink outlines and hard offset shadows */
+.card, .news-item, .sched-game, .table-wrap, .fold > summary, .link-list {
+  border: 2px solid var(--border); border-radius: 10px; box-shadow: 4px 4px 0 var(--shadow);
+}
+.news-item { border-left: 2px solid var(--border); }
+.card .table-wrap, .card .link-list, .fold .card { box-shadow: none; }
+.btn, .chip { border: 2px solid var(--border); border-radius: 8px; box-shadow: 3px 3px 0 var(--shadow); font-weight: 800; }
+.btn:active, .chip:active, .tabs [role="tab"]:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--shadow); }
+.btn.primary { background: var(--ember); border-color: var(--border); text-transform: uppercase; letter-spacing: 0.03em; }
+.btn.primary:hover { outline: 0; background: #b5122b; border-color: var(--border); }
+.chip { border-radius: 999px; }
+.chip[aria-pressed="true"] { background: var(--royal); color: #ffffff; border-color: var(--border); }
+@media (prefers-color-scheme: dark) { .btn.primary, .chip[aria-pressed="true"] { border-color: #fbf6ea; } }
+
+/* Tabs as chunky arcade buttons */
+.tabs [role="tab"] { background: #fffdf8; color: #14213d; border: 2px solid #14213d; border-radius: 10px;
+  box-shadow: 3px 3px 0 #14213d; font-weight: 800; text-transform: uppercase; font-size: 0.85rem; letter-spacing: 0.03em; }
+.tabs [role="tab"]:hover { border-color: #14213d; background: #ffe1dd; }
+.tabs [role="tab"][aria-selected="true"] { background: var(--ember); color: #ffffff; border-color: #fffdf8;
+  box-shadow: inset 0 0 0 2px #14213d; transform: translate(2px, 2px); text-decoration: underline; text-underline-offset: 0.2em; }
+.tabs { padding-bottom: 1rem; gap: 0.5rem; }
+
+/* Scoreboard */
+.card.scorecard { background: var(--royal); border: 2px solid var(--border); border-top-width: 2px; position: relative; padding-top: 1.6rem; }
+.card.scorecard::before { display: block; content: ""; position: absolute; inset: 0 0 auto 0; height: 12px; z-index: 0; opacity: 1;
+  background: linear-gradient(var(--ember) 0 4px, #fffdf8 4px 8px, var(--ember) 8px 12px); }
+.sc-meta { color: #e6eefb; text-transform: uppercase; letter-spacing: 0.06em; font-weight: 700; font-size: 0.9rem; }
+.scorecard .muted { color: #e6eefb; }
+.sb-team .name { font-family: var(--display); font-weight: 400; font-style: italic; text-transform: uppercase; font-size: 1rem; letter-spacing: 0.02em; }
+.sb-score { font-family: var(--display); font-weight: 400; font-size: 3.2rem; line-height: 1.1; text-shadow: 4px 4px 0 var(--ink); }
+.sb-team.is-clippers .sb-score { text-shadow: 4px 4px 0 var(--ember); }
+.sb-team.is-clippers .name::after { display: none; }
+.sb-mid .clock { font-family: var(--display); font-weight: 400; text-transform: uppercase; background: #fffdf8; color: #14213d;
+  padding: 0.15rem 0.6rem; border-radius: 6px; border: 2px solid #14213d; font-size: 0.95rem; }
+.scorecard .table-wrap { background: #fffdf8; color: #14213d; border-color: #14213d; }
+.scorecard thead th { background: #14213d; color: #ffffff; }
+.scorecard th, .scorecard td { border-top-color: #cfc8b8; }
+thead th { background: var(--royal); letter-spacing: 0.04em; text-transform: uppercase; }
+.sticky-col thead th:first-child { background: var(--royal); }
+@media (prefers-color-scheme: dark) { thead th, .sticky-col thead th:first-child { background: #0b4fa8; } }
+
+/* Win and loss markers: round stamps with the letter truly centered */
+.badge { display: inline-grid; place-items: center; width: 2rem; height: 2rem; min-width: 0; padding: 0; flex: 0 0 auto;
+  border-radius: 50%; border: 2px solid #fffdf8; box-shadow: 0 0 0 2px var(--ink);
+  font-family: var(--display); font-weight: 400; font-size: 1rem; line-height: 1; }
+.badge > span[aria-hidden] { display: block; line-height: 1; transform: translateY(0.04em); }
+.result-banner, .sg-result { display: flex; align-items: center; justify-content: center; gap: 0.55rem; }
+.sg-result { justify-content: flex-end; }
+.result-banner { font-family: var(--display); font-weight: 400; font-style: italic; text-transform: uppercase; font-size: 1.05rem; letter-spacing: 0.02em; }
+
+/* Details */
+.date-badge { background: #fffdf8; color: #14213d; border: 2px solid var(--border); border-top: 0; border-radius: 8px; overflow: hidden; padding: 0 0 0.35rem; box-shadow: 3px 3px 0 var(--shadow); }
+.db-dow { align-self: stretch; text-align: center; background: var(--ember); color: #ffffff; padding: 0.15rem 0; margin-bottom: 0.15rem; }
+.db-day { font-family: var(--display); font-weight: 400; }
+.pills li { border: 2px solid var(--border); background: var(--surface); font-weight: 700; }
+.gc-actions { border-top: 2px solid var(--border); }
+.status-pill.live { background: var(--ember); color: #ffffff; border-color: #ffffff; text-transform: uppercase; }
+.record-line strong, .countdown { font-family: var(--display); font-weight: 400; }
+tr.is-us > *:first-child { box-shadow: inset 6px 0 0 var(--ember); }
+.site-footer { border-top: 0; }
+.site-footer::before { margin-top: 0; }
+.news-item h3 { text-transform: none; font-style: normal; letter-spacing: 0; }
+.news-item h3 a { color: var(--text); }
+.news-item h3 a:hover { color: var(--link); }
+.badge { font-style: normal; }
+@media (max-width: 34rem) { .sb-score { font-size: 2.7rem; letter-spacing: 0; } }
