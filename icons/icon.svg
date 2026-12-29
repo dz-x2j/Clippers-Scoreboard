@@ -5,6 +5,6 @@
     <path d="M150 230h300M300 80v300M212 108c62 70 62 174 0 244M388 108c-62 70-62 174 0 244"/>
     <path d="M48 150h120M30 204h110M48 258h100"/>
   </g>
-  <rect x="56" y="372" width="400" height="92" rx="14" fill="#0B4FA8"/>
-  <text x="256" y="442" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-style="italic" font-weight="700" font-size="74" fill="#fff">LAC</text>
+  <rect x="56" y="372" width="400" height="92" rx="14" fill="#1717A3"/>
+  <text x="256" y="442" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="800" font-size="74" fill="#fff">LAC</text>
 </svg>
