@@ -379,3 +379,8 @@ table.tight .team-cell { white-space: nowrap; }
 .card > h3:first-child { margin: -0.85rem -0.85rem 0.85rem !important; }
 .db-day { font-family: var(--narrow); font-weight: 800; font-size: 1.6rem; }
 .header-row { padding-top: 1rem; padding-bottom: 1rem; }
+
+/* Schedule: the result column has a fixed width, so every W and L lines up */
+.sg-side { flex: 0 0 9rem; width: 9rem; align-items: stretch; }
+.sg-result { justify-content: space-between; }
+.sg-side .btn { width: 100%; }
