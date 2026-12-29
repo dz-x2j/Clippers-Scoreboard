@@ -98,6 +98,23 @@ function tableWrap(label, table, extraClass = '') {
   return el('div', { class: `table-wrap ${extraClass}`, role: 'region', 'aria-label': label, tabindex: '0' }, table);
 }
 
+const ICONS = {
+  "ticket": "<path d=\"M3.5 8a1.5 1.5 0 0 1 1.5-1.5h14A1.5 1.5 0 0 1 20.5 8v2a2 2 0 0 0 0 4v2a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 16v-2a2 2 0 0 0 0-4zM14.5 6.5v2M14.5 11v2M14.5 15.5v2\"/>",
+  "calendar": "<rect x=\"3.5\" y=\"5\" width=\"17\" height=\"15.5\" rx=\"2.5\"/><path d=\"M3.5 10h17M8 3v4M16 3v4M12 12.5v5M9.5 15h5\"/>",
+  "pin": "<path d=\"M12 21.5s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11z\"/><circle cx=\"12\" cy=\"10.5\" r=\"2.3\"/>",
+  "external": "<path d=\"M14 4.5h5.5V10M19.5 4.5l-8 8M10 6.5H6A1.5 1.5 0 0 0 4.5 8v10A1.5 1.5 0 0 0 6 19.5h10a1.5 1.5 0 0 0 1.5-1.5v-4\"/>"
+};
+
+function icon(name) {
+  // These are fixed drawings from the list above, never outside content.
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  for (const [k, v] of Object.entries({ class: 'ico', viewBox: '0 0 24 24', width: 24, height: 24, fill: 'none',
+    stroke: 'currentColor', 'stroke-width': 1.8, 'stroke-linecap': 'round', 'stroke-linejoin': 'round',
+    'aria-hidden': 'true', focusable: 'false' })) svg.setAttribute(k, v);
+  svg.innerHTML = ICONS[name];
+  return svg;
+}
+
 function fold(id, title, content, openByDefault) {
   // A fold-out section. It remembers whether the reader opened it.
   return el('details', { class: 'fold', id, open: state.open[id] ?? openByDefault,
@@ -527,7 +544,7 @@ function teamStatsSection(game, summary) {
       el('tbody', {}, rows))), false);
 }
 
-const KEY_BOX = ['MIN', 'PTS', 'REB', 'AST', 'FG'];
+const KEY_BOX = ['PTS', 'REB', 'AST', 'FG'];
 
 function boxScoreSection(summary) {
   const groups = [...(summary.boxscore?.players || [])];
@@ -535,7 +552,7 @@ function boxScoreSection(summary) {
   groups.sort((a, b) => Number(String(b.team?.id) === TEAM_ID) - Number(String(a.team?.id) === TEAM_ID));
   const content = el('div', {},
     el('div', { class: 'toolbar' },
-      el('p', { class: 'muted small' }, state.fullStats ? 'Swipe a table sideways to see every stat.' : 'Showing minutes, points, rebounds, assists and field goals.'),
+      el('p', { class: 'muted small' }, state.fullStats ? 'Swipe a table sideways to see every stat.' : 'Showing points, field goals, rebounds and assists.'),
       el('span', { class: 'spacer' }), statsToggle('toggle-box', () => refreshGame())));
   for (const grp of groups) {
     const s = grp.statistics?.[0];
@@ -894,77 +911,91 @@ async function renderNews(force) {
 
 /* ---------- Watch & Tickets tab ---------- */
 
-const STREAMING = [
-  [/^(espn|abc)/i, 'the ESPN app'],
-  [/^(nbc|peacock)/i, 'Peacock'],
-  [/prime|amazon/i, 'Prime Video'],
-  [/nba tv/i, 'the NBA app'],
-  [/league pass/i, 'the NBA app'],
-];
-
-function streamHint(name) {
-  const hit = STREAMING.find(([re]) => re.test(name));
-  return hit ? `${name} (stream on ${hit[1]})` : name;
-}
-
 async function renderWatch() {
   const body = $('#watch-body');
   try {
     const games = upcoming(await loadSchedule()).slice(0, 12);
     const mapsBase = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(`${ARENA.name}, ${ARENA.address}`)}`;
 
+    const fmtDow = new Intl.DateTimeFormat(undefined, { weekday: 'short' });
+    const fmtMon = new Intl.DateTimeFormat(undefined, { month: 'short' });
     const cards = games.map((g) => {
-      const where = [g.venue, g.city].filter(Boolean).join(', ');
       const title = `${g.home ? 'vs' : 'at'} ${g.them.name}`;
-      return el('article', { class: 'card' },
-        el('h4', {}, el('span', { class: 'team-cell' }, logoImg(g.them, 24), title)),
-        el('dl', { class: 'facts' },
-          el('dt', {}, 'When'), el('dd', {}, `${fmtDate.format(g.date)}, ${g.timeValid ? fmtTime.format(g.date) : 'time to be announced'}`),
-          el('dt', {}, 'Where'), el('dd', {}, where || 'To be announced', g.home ? el('span', { class: 'tag', style: 'margin-left:.4rem' }, 'Home') : null),
-          el('dt', {}, 'Watch'), el('dd', {}, g.broadcasts.length ? g.broadcasts.map((b) => streamHint(b.name)).join(', ') : 'Channel to be announced'),
-          el('dt', {}, 'Tickets'), el('dd', {}, g.ticketSummary ? `${g.ticketSummary} on the resale market` : 'See the links below')),
-        el('div', { class: 'btn-row' },
-          g.home ? newWindowLink(TICKETS_OFFICIAL, el('span', {}, 'Official tickets', el('span', { class: 'sr-only' }, `, ${title}`)), 'btn primary') : null,
-          g.ticketUrl ? newWindowLink(g.ticketUrl, el('span', {}, 'Resale tickets', el('span', { class: 'sr-only' }, `, ${title}`)), 'btn') : null,
-          g.timeValid ? newWindowLink(googleCalUrl(g), el('span', {}, 'Google Calendar', el('span', { class: 'sr-only' }, `, ${title}`)), 'btn') : null,
-          g.timeValid ? el('button', { class: 'btn', type: 'button', onclick: () => downloadIcs(g),
-            'aria-label': `Download calendar file, ${title}` }, 'Calendar file') : null));
+      const price = g.ticketSummary.match(/\$[\d,]+/)?.[0];
+      const sr = el('span', { class: 'sr-only' }, `, ${title}, ${fmtDate.format(g.date)}`);
+      const actions = [];
+      if (g.home) actions.push(newWindowLink(TICKETS_OFFICIAL, el('span', {}, 'Official tickets', sr.cloneNode(true)), 'btn primary wide'));
+      if (g.ticketUrl) {
+        actions.push(newWindowLink(g.ticketUrl,
+          el('span', {}, price ? `Resale tickets from ${price}` : 'Resale tickets', sr.cloneNode(true)),
+          g.home ? 'btn wide' : 'btn primary wide'));
+      }
+      for (const a of actions) a.prepend(icon('ticket'));
+      return el('article', { class: 'card game-card' },
+        el('div', { class: 'gc-head' },
+          el('div', { class: 'date-badge' },
+            el('span', { class: 'db-dow' }, fmtDow.format(g.date)),
+            el('span', { class: 'db-day' }, g.date.getDate()),
+            el('span', { class: 'db-mon' }, fmtMon.format(g.date))),
+          el('div', { class: 'gc-title' },
+            el('h4', {}, el('span', { class: 'team-cell' }, logoImg(g.them, 28), title)),
+            el('p', {}, g.timeValid ? fmtTime.format(g.date) : 'Time to be announced',
+              g.home ? el('span', { class: 'tag home-tag' }, 'Home') : null),
+            el('p', { class: 'muted small' }, [g.venue, g.city].filter(Boolean).join(', ') || 'Location to be announced'))),
+        el('div', { class: 'gc-watch' },
+          el('span', { class: 'gc-label' }, 'Watch on'),
+          g.broadcasts.length
+            ? el('ul', { class: 'pills' }, g.broadcasts.map((b) => el('li', {}, b.name)))
+            : el('span', { class: 'muted' }, 'Channel to be announced')),
+        el('div', { class: 'gc-actions' },
+          actions,
+          g.timeValid ? el('div', { class: 'cal-row', role: 'group', 'aria-label': `Add to calendar, ${title}` },
+            el('span', { class: 'gc-label' }, icon('calendar'), 'Add to calendar'),
+            newWindowLink(googleCalUrl(g), el('span', {}, 'Google', sr.cloneNode(true)), 'btn small-btn'),
+            el('button', { class: 'btn small-btn', type: 'button', onclick: () => downloadIcs(g),
+              'aria-label': `Apple or other calendar, ${title}, ${fmtDate.format(g.date)}` }, 'Apple or other')) : null));
     });
 
+    const linkBtn = (href, label, cls = '') => {
+      const a = newWindowLink(href, label, `link-row ${cls}`);
+      a.append(icon('external'));
+      return el('li', {}, a);
+    };
+
     body.replaceChildren(
-      el('p', {}, 'Channels, ticket links, and calendar buttons for the next games. Times are shown in your local time zone.'),
+      el('p', {}, 'Where to watch the next games and how to get tickets. Times are in your local time zone.'),
       el('h3', {}, 'Upcoming games'),
       games.length ? el('div', { class: 'game-cards' }, cards) : el('p', { class: 'empty' }, 'No upcoming games are scheduled.'),
 
-      el('h3', {}, 'How to watch'),
+      el('h3', {}, 'Where each channel streams'),
       el('div', { class: 'card' },
-        el('p', {}, 'The channel for each game is listed above. Here is where each one usually streams.'),
-        el('ul', {},
-          el('li', {}, el('strong', {}, 'ESPN and ABC games'), ' stream on the ESPN app.'),
-          el('li', {}, el('strong', {}, 'NBC games'), ' stream on Peacock.'),
-          el('li', {}, el('strong', {}, 'Prime Video games'), ' stream on Prime Video.'),
-          el('li', {}, el('strong', {}, 'NBA TV and NBA League Pass'), ' stream on the NBA app. League Pass blacks out local and national games.'),
-          el('li', {}, el('strong', {}, 'Local Clippers broadcasts'), ' can change during the season. Please check the official broadcast page for the latest.')),
-        el('div', { class: 'btn-row' },
-          newWindowLink('https://www.nba.com/clippers', 'Official Clippers site', 'btn'),
-          newWindowLink('https://www.nba.com/watch', 'NBA ways to watch', 'btn'))),
+        el('dl', { class: 'stream-list' },
+          el('dt', {}, 'ESPN and ABC'), el('dd', {}, 'ESPN app'),
+          el('dt', {}, 'NBC'), el('dd', {}, 'Peacock'),
+          el('dt', {}, 'Prime Video'), el('dd', {}, 'Prime Video app'),
+          el('dt', {}, 'NBA TV and League Pass'), el('dd', {}, 'NBA app')),
+        el('p', { class: 'muted small' }, 'League Pass blacks out local and national games. Local Clippers channels can change during the season, so please check the official site for the latest.'),
+        el('ul', { class: 'link-list' },
+          linkBtn('https://www.nba.com/clippers', 'Official Clippers site'),
+          linkBtn('https://www.nba.com/watch', 'NBA ways to watch'))),
 
       el('h3', {}, 'Tickets'),
       el('div', { class: 'card' },
         el('p', {}, 'Official tickets are sold through the Clippers. Resale links go to Vivid Seats through ESPN. Prices can change at any time.'),
-        el('div', { class: 'btn-row' },
-          newWindowLink(TICKETS_OFFICIAL, 'Official Clippers tickets', 'btn primary'),
-          newWindowLink('https://www.ticketmaster.com/search?q=LA%20Clippers', 'Search Ticketmaster', 'btn'))),
+        el('ul', { class: 'link-list' },
+          linkBtn(TICKETS_OFFICIAL, 'Official Clippers tickets'),
+          linkBtn('https://www.ticketmaster.com/search?q=LA%20Clippers', 'Search Ticketmaster'))),
 
       el('h3', {}, `Getting to ${ARENA.name}`),
       el('div', { class: 'card' },
-        el('p', {}, `${ARENA.name} is at ${ARENA.address}. Please check the arena's own guide before you go, since shuttle and parking details can change.`),
-        el('div', { class: 'btn-row' },
-          newWindowLink(`${mapsBase}&travelmode=transit`, 'Transit directions', 'btn'),
-          newWindowLink(`${mapsBase}&travelmode=bicycling`, 'Bike directions', 'btn'),
-          newWindowLink(`${mapsBase}&travelmode=driving`, 'Driving directions', 'btn'),
-          newWindowLink('https://www.intuitdome.com', 'Official arena guide', 'btn'),
-          newWindowLink('https://www.metro.net', 'LA Metro trip planner', 'btn'))),
+        el('p', {}, icon('pin'), ` ${ARENA.address}`),
+        el('p', { class: 'muted small' }, "Please check the arena's own guide before you go, since shuttle and parking details can change."),
+        el('ul', { class: 'link-list' },
+          linkBtn(`${mapsBase}&travelmode=transit`, 'Transit directions'),
+          linkBtn(`${mapsBase}&travelmode=bicycling`, 'Bike directions'),
+          linkBtn(`${mapsBase}&travelmode=driving`, 'Driving directions'),
+          linkBtn('https://www.intuitdome.com', 'Official arena guide'),
+          linkBtn('https://www.metro.net', 'LA Metro trip planner'))),
       stamp());
   } catch (err) {
     console.error(err);
