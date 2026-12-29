@@ -18,6 +18,8 @@ const state = {
   newsFilter: 'All',
   news: null,
   loaded: {},
+  open: {},           // which fold-out sections are open
+  fullStats: localStorage.getItem('fullStats') === '1',
   liveTimer: null,
 };
 
@@ -94,6 +96,27 @@ function logoImg(team, size, onDark = darkMode.matches) {
 
 function tableWrap(label, table, extraClass = '') {
   return el('div', { class: `table-wrap ${extraClass}`, role: 'region', 'aria-label': label, tabindex: '0' }, table);
+}
+
+function fold(id, title, content, openByDefault) {
+  // A fold-out section. It remembers whether the reader opened it.
+  return el('details', { class: 'fold', id, open: state.open[id] ?? openByDefault,
+    ontoggle: (e) => { state.open[id] = e.currentTarget.open; } },
+    el('summary', {}, el('h3', {}, title)), content);
+}
+
+function statsToggle(id, rerender) {
+  return el('button', { class: 'btn small-btn', type: 'button', id,
+    onclick: () => {
+      state.fullStats = !state.fullStats;
+      localStorage.setItem('fullStats', state.fullStats ? '1' : '0');
+      Promise.resolve(rerender()).then(() => document.getElementById(id)?.focus());
+    } }, state.fullStats ? 'Show key stats only' : 'Show all stats');
+}
+
+function resultBadge(won) {
+  return el('span', { class: `badge ${won ? 'badge-w' : 'badge-l'}` },
+    el('span', { 'aria-hidden': 'true' }, won ? 'W' : 'L'), el('span', { class: 'sr-only' }, won ? 'Win' : 'Loss'));
 }
 
 function stamp() {
@@ -374,7 +397,7 @@ function renderGame(game, summary, next, pinned) {
   }
   if (next && !pinned && (!game || game.state !== 'in')) out.push(nextCard(next));
   if (game && summary) {
-    out.push(teamStatsSection(game, summary), boxScoreSection(summary), playsSection(game, summary));
+    out.push(boxScoreSection(summary), teamStatsSection(game, summary), playsSection(game, summary));
   } else if (game) {
     out.push(el('p', { class: 'empty' }, 'Detailed stats are not available for this game yet.'));
   }
@@ -411,30 +434,41 @@ function scoreCard(game, summary) {
     const t = hc.status?.type;
     if (t) { detail = t.shortDetail || t.detail || detail; st = t.state || st; }
   }
-  const statusLabel = st === 'in' ? 'Live' : st === 'post' ? 'Final' : 'Upcoming';
+  const us = away.id === TEAM_ID ? away : home;
+  const them = us === away ? home : away;
+  const diff = Number(us.score) - Number(them.score);
+
+  let banner = null;
+  if (st === 'post' && diff) {
+    banner = el('p', { class: 'result-banner' }, resultBadge(diff > 0),
+      diff > 0 ? ` Clippers win by ${diff}` : ` Clippers lose by ${-diff}`);
+  } else if (st === 'in') {
+    banner = el('p', { class: 'result-banner' },
+      diff > 0 ? `Clippers lead by ${diff}` : diff < 0 ? `Clippers trail by ${-diff}` : 'Tied game');
+  }
+
   const side = (t) => el('div', { class: `sb-team ${t.id === TEAM_ID ? 'is-clippers' : ''}` },
     logoImg(t, 64, true),
-    el('span', { class: 'name' }, t.name),
-    t.record ? el('span', { class: 'muted small' }, t.record) : null,
-    st !== 'pre' ? el('span', { class: 'sb-score' }, t.score ?? '0') : null);
+    el('span', { class: 'name' }, t.short || t.name),
+    st !== 'pre' ? el('span', { class: 'sb-score' }, t.score ?? '0') : null,
+    t.record ? el('span', { class: 'muted small' }, t.record) : null);
 
   const card = el('section', { class: 'card scorecard', 'aria-labelledby': 'score-heading' },
     el('h3', { id: 'score-heading', class: 'sr-only' }, `${away.name} at ${home.name}`),
-    el('p', { class: 'small' },
-      el('span', { class: `status-pill ${st === 'in' ? 'live' : ''}` }, statusLabel), ' ',
-      el('span', { class: 'muted' }, `${fmtLong.format(game.date)} · ${[game.venue, game.city].filter(Boolean).join(', ')}`)),
+    el('p', { class: 'sc-meta' }, `${fmtDate.format(game.date)} · ${game.venue || game.city}`),
     el('div', { class: 'scoreboard' },
       side(away),
       el('div', { class: 'sb-mid' },
-        el('div', { class: 'clock' }, st === 'pre' ? fmtTime.format(game.date) : detail),
-        el('div', { class: 'muted small' }, 'at')),
-      side(home)));
+        st === 'in' ? el('span', { class: 'status-pill live' }, 'Live') : null,
+        el('div', { class: 'clock' }, st === 'pre' ? fmtTime.format(game.date) : detail)),
+      side(home)),
+    banner);
 
   if (away.linescores?.length) {
     const n = Math.max(away.linescores.length, home.linescores.length);
-    const head = el('tr', {}, el('th', { scope: 'col' }, 'Team'));
+    const head = el('tr', {}, el('th', { scope: 'col' }, el('span', { class: 'sr-only' }, 'Team')));
     for (let i = 0; i < n; i++) head.append(el('th', { scope: 'col' }, i < 4 ? `Q${i + 1}` : `OT${i - 3 > 1 ? i - 3 : ''}`));
-    head.append(el('th', { scope: 'col' }, 'Total'));
+    head.append(el('th', { scope: 'col' }, 'T'));
     const row = (t) => {
       const tr = el('tr', {}, el('th', { scope: 'row' }, t.abbr || t.short));
       for (let i = 0; i < n; i++) tr.append(el('td', {}, t.linescores[i] ?? '-'));
@@ -442,7 +476,7 @@ function scoreCard(game, summary) {
       return tr;
     };
     card.append(tableWrap('Score by quarter',
-      el('table', {}, el('caption', { class: 'sr-only' }, 'Score by quarter'), el('thead', {}, head), el('tbody', {}, row(away), row(home)))));
+      el('table', { class: 'tight' }, el('caption', { class: 'sr-only' }, 'Score by quarter'), el('thead', {}, head), el('tbody', {}, row(away), row(home)))));
   }
   if (st !== 'post' && game.broadcasts.length) {
     card.append(el('p', {}, el('strong', {}, 'Watch on '), game.broadcasts.map((b) => b.name).join(', ')));
@@ -468,49 +502,57 @@ function nextCard(g) {
       el('button', { class: 'btn', type: 'button', onclick: () => selectTab('watch') }, 'How to watch and tickets')));
 }
 
+const TEAM_STATS = [
+  ['fieldGoalsMade-fieldGoalsAttempted', 'Field goals'], ['fieldGoalPct', 'Field goal %'],
+  ['threePointFieldGoalsMade-threePointFieldGoalsAttempted', '3-pointers'], ['threePointFieldGoalPct', '3-point %'],
+  ['freeThrowsMade-freeThrowsAttempted', 'Free throws'], ['totalRebounds', 'Rebounds'], ['assists', 'Assists'],
+  ['steals', 'Steals'], ['blocks', 'Blocks'], ['turnovers', 'Turnovers'],
+  ['pointsInPaint', 'Points in paint'], ['fastBreakPoints', 'Fast break pts'], ['largestLead', 'Largest lead'],
+];
+
 function teamStatsSection(game, summary) {
   const teams = summary.boxscore?.teams || [];
   if (teams.length < 2 || !teams[0].statistics?.length) return null;
-  const awayT = teams.find((t) => t.homeAway === 'away') || teams[0];
-  const homeT = teams.find((t) => t.homeAway === 'home') || teams[1];
-  const skip = new Set(['teamTurnovers', 'totalTurnovers', 'totalTechnicalFouls', 'technicalFouls', 'flagrantFouls', 'leadChanges', 'leadPercentage']);
-  const rows = awayT.statistics.filter((s) => !skip.has(s.name)).map((s) => {
-    const other = homeT.statistics.find((x) => x.name === s.name);
-    return el('tr', {}, el('th', { scope: 'row' }, s.label || s.abbreviation || s.name),
-      el('td', {}, s.displayValue ?? '-'), el('td', {}, other?.displayValue ?? '-'));
-  });
-  return el('section', {},
-    el('h3', {}, 'Team stats'),
-    tableWrap('Team stats', el('table', {},
+  const usT = teams.find((t) => String(t.team?.id) === TEAM_ID) || teams[0];
+  const themT = teams.find((t) => t !== usT);
+  const val = (t, name) => t.statistics.find((s) => s.name === name)?.displayValue;
+  const rows = TEAM_STATS.filter(([name]) => val(usT, name) != null).map(([name, label]) =>
+    el('tr', {}, el('th', { scope: 'row' }, label), el('td', {}, val(usT, name)), el('td', {}, val(themT, name) ?? '-')));
+  return fold('fold-team', 'Team stats',
+    tableWrap('Team stats', el('table', { class: 'tight' },
       el('caption', { class: 'sr-only' }, 'Team stats comparison'),
       el('thead', {}, el('tr', {}, el('th', { scope: 'col' }, 'Stat'),
-        el('th', { scope: 'col' }, awayT.team?.abbreviation || 'Away'),
-        el('th', { scope: 'col' }, homeT.team?.abbreviation || 'Home'))),
-      el('tbody', {}, rows))));
+        el('th', { scope: 'col' }, usT.team?.abbreviation || 'LAC'),
+        el('th', { scope: 'col' }, themT.team?.abbreviation || 'Opp'))),
+      el('tbody', {}, rows))), false);
 }
+
+const KEY_BOX = ['MIN', 'PTS', 'REB', 'AST', 'FG'];
 
 function boxScoreSection(summary) {
   const groups = [...(summary.boxscore?.players || [])];
   if (!groups.length) return null;
   groups.sort((a, b) => Number(String(b.team?.id) === TEAM_ID) - Number(String(a.team?.id) === TEAM_ID));
-  const section = el('section', {}, el('h3', {}, 'Player stats'));
+  const content = el('div', {},
+    el('div', { class: 'toolbar' },
+      el('p', { class: 'muted small' }, state.fullStats ? 'Swipe a table sideways to see every stat.' : 'Showing minutes, points, rebounds, assists and field goals.'),
+      el('span', { class: 'spacer' }), statsToggle('toggle-box', () => refreshGame())));
   for (const grp of groups) {
     const s = grp.statistics?.[0];
     if (!s) continue;
-    const labels = s.labels || [];
+    const all = s.labels || [];
+    const cols = all.map((label, i) => ({ label, i })).filter((c) => state.fullStats || KEY_BOX.includes(c.label));
     const teamName = grp.team?.displayName || 'Team';
     const tbody = el('tbody', {});
     const addGroup = (title, list) => {
       if (!list.length) return;
-      tbody.append(el('tr', { class: 'group-row' }, el('th', { scope: 'colgroup', colspan: labels.length + 1 }, title)));
+      tbody.append(el('tr', { class: 'group-row' }, el('th', { scope: 'colgroup', colspan: cols.length + 1 }, title)));
       for (const a of list) {
-        const name = el('th', { scope: 'row' }, a.athlete?.displayName || 'Player',
-          a.athlete?.position?.abbreviation ? el('span', { class: 'muted small' }, ` ${a.athlete.position.abbreviation}`) : null);
+        const name = el('th', { scope: 'row' }, a.athlete?.shortName || a.athlete?.displayName || 'Player');
         if (a.didNotPlay || !a.stats?.length) {
-          tbody.append(el('tr', {}, name,
-            el('td', { class: 'left muted', colspan: labels.length }, `Did not play${a.reason ? `: ${a.reason.toLowerCase()}` : ''}`)));
+          tbody.append(el('tr', {}, name, el('td', { class: 'left muted', colspan: cols.length }, 'Did not play')));
         } else {
-          tbody.append(el('tr', {}, name, labels.map((_, i) => el('td', {}, a.stats[i] ?? '-'))));
+          tbody.append(el('tr', {}, name, cols.map((c) => el('td', {}, a.stats[c.i] ?? '-'))));
         }
       }
     };
@@ -518,17 +560,17 @@ function boxScoreSection(summary) {
     addGroup('Starters', athletes.filter((a) => a.starter));
     addGroup('Bench', athletes.filter((a) => !a.starter));
     if (s.totals?.length) {
-      tbody.append(el('tr', { class: 'total-row' }, el('th', { scope: 'row' }, 'Team totals'),
-        labels.map((_, i) => el('td', {}, s.totals[i] || ''))));
+      tbody.append(el('tr', { class: 'total-row' }, el('th', { scope: 'row' }, 'Team'),
+        cols.map((c) => el('td', {}, s.totals[c.i] || ''))));
     }
-    section.append(
+    content.append(
       el('h4', {}, teamName),
-      tableWrap(`${teamName} player stats`, el('table', {},
+      tableWrap(`${teamName} player stats`, el('table', { class: 'tight' },
         el('caption', { class: 'sr-only' }, `${teamName} player stats`),
-        el('thead', {}, el('tr', {}, el('th', { scope: 'col' }, 'Player'), labels.map((l) => el('th', { scope: 'col' }, l)))),
+        el('thead', {}, el('tr', {}, el('th', { scope: 'col' }, 'Player'), cols.map((c) => el('th', { scope: 'col' }, c.label)))),
         tbody), 'sticky-col'));
   }
-  return section;
+  return fold('fold-box', 'Player stats', content, true);
 }
 
 function playsSection(game, summary) {
@@ -536,15 +578,15 @@ function playsSection(game, summary) {
   if (!plays.length) return null;
   const hc = summary.header?.competitions?.[0];
   const abbr = (side) => hc?.competitors?.find((c) => c.homeAway === side)?.team?.abbreviation || side;
-  const recent = plays.slice(-40).reverse();
-  return el('section', {},
-    el('h3', {}, game.state === 'in' ? 'Play-by-play' : 'Final plays'),
-    el('p', { class: 'muted small' }, 'Newest plays are listed first.'),
-    el('div', { class: 'card' },
-      el('ol', { class: 'plays', reversed: true }, recent.map((p) => el('li', { class: p.scoringPlay ? 'scoring' : '' },
-        el('span', { class: 'muted small' }, `${p.period?.displayValue?.replace(' Quarter', '') || ''} ${p.clock?.displayValue || ''}`),
+  const recent = plays.slice(-25).reverse();
+  return fold('fold-plays', game.state === 'in' ? 'Play-by-play' : 'Last plays of the game',
+    el('div', {},
+      el('p', { class: 'muted small' }, 'Newest plays are listed first.'),
+      el('ol', { class: 'plays card', reversed: true }, recent.map((p) => el('li', { class: p.scoringPlay ? 'scoring' : '' },
         el('span', {}, p.text || ''),
-        el('span', { class: 'small play-score' }, `${abbr('away')} ${p.awayScore} · ${abbr('home')} ${p.homeScore}`))))));
+        el('span', { class: 'muted small' },
+          `${p.period?.displayValue?.replace(' Quarter', '') || ''} ${p.clock?.displayValue || ''} · ${abbr('away')} ${p.awayScore}, ${abbr('home')} ${p.homeScore}`))))),
+    game.state === 'in');
 }
 
 /* ---------- Schedule tab ---------- */
@@ -559,47 +601,45 @@ async function renderSchedule(force) {
     const list = games.filter((g) => state.scheduleFilter === 'all'
       || (state.scheduleFilter === 'completed' ? g.state === 'post' : g.state !== 'post'));
 
-    const rows = list.map((g) => {
-      let result;
+    if (state.scheduleFilter === 'completed') list.reverse(); // newest result first
+
+    const items = list.map((g) => {
+      const title = `${g.home ? 'vs' : 'at'} ${g.them.short || g.them.name}`;
+      const side = el('div', { class: 'sg-side' });
       if (g.state === 'post') {
-        const won = g.us.winner;
-        result = el('td', { class: 'left' },
-          el('span', { class: won ? 'result-w' : 'result-l' }, won ? 'W' : 'L'),
-          ` ${g.us.score}-${g.them.score}`,
-          el('span', { class: 'sr-only' }, won ? ' (win)' : ' (loss)'));
+        side.append(
+          el('p', { class: 'sg-result' }, resultBadge(g.us.winner), ` ${g.us.score}-${g.them.score}`),
+          el('button', { class: 'btn small-btn', type: 'button',
+            'aria-label': `Box score, ${fmtDate.format(g.date)} ${title}`,
+            onclick: () => { state.pinnedGameId = g.id; selectTab('game'); window.scrollTo(0, 0); } }, 'Box score'));
       } else if (g.state === 'in') {
-        result = el('td', { class: 'left' }, el('span', { class: 'tag' }, 'Live'), ` ${g.us.score}-${g.them.score}`);
+        side.append(
+          el('p', { class: 'sg-result' }, el('span', { class: 'status-pill live' }, 'Live'), ` ${g.us.score}-${g.them.score}`),
+          el('button', { class: 'btn small-btn', type: 'button',
+            onclick: () => { state.pinnedGameId = null; selectTab('game'); window.scrollTo(0, 0); } }, 'Watch the score'));
       } else if (/POSTPONED|CANCELED/.test(g.statusName)) {
-        result = el('td', { class: 'left' }, g.detail);
+        side.append(el('p', { class: 'sg-result' }, g.detail));
       } else {
-        result = el('td', { class: 'left' }, g.timeValid ? fmtTime.format(g.date) : 'Time to be announced');
+        side.append(
+          el('p', { class: 'sg-result' }, g.timeValid ? fmtTime.format(g.date) : 'Time to be announced'),
+          el('p', { class: 'muted small' }, g.broadcasts.map((b) => b.name).join(', ') || 'Channel to be announced'),
+          g.timeValid ? newWindowLink(googleCalUrl(g), el('span', {}, 'Add to calendar', el('span', { class: 'sr-only' }, `, ${fmtDate.format(g.date)} ${title}`)), 'btn small-btn') : null);
       }
-      const actions = el('td', { class: 'left' });
-      if (g.state === 'post' || g.state === 'in') {
-        actions.append(el('button', { class: 'btn', type: 'button',
-          'aria-label': `Box score, ${fmtDate.format(g.date)} ${g.home ? 'vs' : 'at'} ${g.them.name}`,
-          onclick: () => { state.pinnedGameId = g.state === 'in' ? null : g.id; selectTab('game'); window.scrollTo(0, 0); } }, 'Box score'));
-      } else if (g.timeValid) {
-        actions.append(newWindowLink(googleCalUrl(g), 'Add to calendar', 'btn'));
-      }
-      return el('tr', {},
-        el('th', { scope: 'row' }, fmtDate.format(g.date)),
-        el('td', { class: 'left' }, el('span', { class: 'team-cell' }, logoImg(g.them, 24), `${g.home ? 'vs' : 'at'} ${g.them.name}`)),
-        result,
-        el('td', { class: 'left' }, g.state === 'post' ? '' : g.broadcasts.map((b) => b.name).join(', ') || 'To be announced'),
-        actions);
+      return el('li', { class: 'sched-game' },
+        logoImg(g.them, 40),
+        el('div', { class: 'sg-main' },
+          el('p', { class: 'sg-opp' }, title),
+          el('p', { class: 'muted small' }, fmtDate.format(g.date))),
+        side);
     });
 
     body.replaceChildren(
-      el('p', {}, `Season record: ${wins} wins and ${done.length - wins} losses. Times are shown in your local time zone.`),
+      el('p', { class: 'record-line' }, el('strong', {}, `${wins}-${done.length - wins}`), ' this season. Times are in your local time zone.'),
       el('div', { class: 'toolbar', role: 'group', 'aria-label': 'Filter games' },
         filters.map(([key, label]) => el('button', { class: 'chip', type: 'button', id: `sched-${key}`,
           'aria-pressed': String(state.scheduleFilter === key),
           onclick: () => { state.scheduleFilter = key; renderSchedule().then(() => $(`#sched-${key}`)?.focus()); } }, label))),
-      list.length ? tableWrap('Schedule', el('table', {},
-        el('caption', { class: 'sr-only' }, 'Clippers schedule and results'),
-        el('thead', {}, el('tr', {}, ['Date', 'Opponent', 'Result or time', 'Channels', 'More'].map((h) => el('th', { scope: 'col', class: 'left' }, h)))),
-        el('tbody', {}, rows))) : el('p', { class: 'empty' }, 'No games match this filter.'),
+      list.length ? el('ul', { class: 'sched-list' }, items) : el('p', { class: 'empty' }, 'No games match this filter.'),
       stamp());
   } catch (err) {
     console.error(err);
@@ -609,7 +649,8 @@ async function renderSchedule(force) {
 
 /* ---------- Players tab ---------- */
 
-const PLAYER_COLS = ['GP', 'MIN', 'PTS', 'REB', 'AST', 'STL', 'BLK', 'TO', 'FG%', '3P%', 'FT%'];
+const ALL_PLAYER_COLS = ['GP', 'MIN', 'PTS', 'REB', 'AST', 'STL', 'BLK', 'TO', 'FG%', '3P%', 'FT%'];
+const KEY_PLAYER_COLS = ['GP', 'PTS', 'REB', 'AST'];
 const COL_NAMES = { GP: 'Games played', MIN: 'Minutes per game', PTS: 'Points per game', REB: 'Rebounds per game',
   AST: 'Assists per game', STL: 'Steals per game', BLK: 'Blocks per game', TO: 'Turnovers per game',
   'FG%': 'Field goal percentage', '3P%': 'Three-point percentage', 'FT%': 'Free throw percentage' };
@@ -656,6 +697,7 @@ async function renderPlayers() {
   try {
     const [players, details] = await Promise.all([loadPlayers(), state.injuryDetails || loadInjuryDetails()]);
     state.injuryDetails = details;
+    const PLAYER_COLS = state.fullStats ? ALL_PLAYER_COLS : KEY_PLAYER_COLS;
     const { key, dir } = state.playerSort;
     const num = (p) => { const v = parseFloat(p.stats[key]); return Number.isNaN(v) ? -Infinity : v; };
     const sorted = [...players].sort((a, b) => key === 'name'
@@ -678,24 +720,25 @@ async function renderPlayers() {
     if (!hurt.length) {
       injurySection.append(el('p', {}, 'No injuries are listed right now.'));
     } else {
-      injurySection.append(tableWrap('Injury report', el('table', {},
+      injurySection.append(tableWrap('Injury report', el('table', { class: 'tight' },
         el('caption', { class: 'sr-only' }, 'Clippers injury report'),
-        el('thead', {}, el('tr', {}, ['Player', 'Status', 'Reason', 'Updated'].map((h) => el('th', { scope: 'col', class: 'left' }, h)))),
+        el('thead', {}, el('tr', {}, ['Player', 'Status', 'Reason'].map((h) => el('th', { scope: 'col', class: 'left' }, h)))),
         el('tbody', {}, hurt.map((p) => {
           const d = details[String(p.id)];
           return el('tr', {},
             el('th', { scope: 'row' }, p.name),
             el('td', { class: 'left' }, el('span', { class: 'tag' }, p.injury.status || d?.status || 'Listed')),
-            el('td', { class: 'left' }, d?.details?.type || 'Not given'),
-            el('td', { class: 'left' }, p.injury.date ? fmtDate.format(new Date(p.injury.date)) : ''));
+            el('td', { class: 'left' }, d?.details?.type || 'Not given'));
         })))));
     }
 
     body.replaceChildren(
       injurySection,
       el('h3', {}, 'Season averages'),
-      el('p', { class: 'muted small' }, 'Select a column heading to sort. Select it again to reverse the order.'),
-      tableWrap('Season averages', el('table', {},
+      el('div', { class: 'toolbar' },
+        el('p', { class: 'muted small' }, 'Tap a column heading to sort.'),
+        el('span', { class: 'spacer' }), statsToggle('toggle-players', () => renderPlayers())),
+      tableWrap('Season averages', el('table', { class: 'tight' },
         el('caption', { class: 'sr-only' }, 'Clippers season averages per game'),
         el('thead', {}, el('tr', {}, sortHead('name', 'Player', 'player name'),
           PLAYER_COLS.map((c) => sortHead(c, c, COL_NAMES[c])))),
@@ -721,7 +764,7 @@ async function renderStandings() {
       rows: (c.standings?.entries || []).map((e) => {
         const stat = (n) => e.stats?.find((s) => s.name === n || s.type === n)?.displayValue ?? '-';
         return {
-          id: String(e.team?.id), name: e.team?.displayName || '', logo: e.team?.logos?.[0]?.href || '',
+          id: String(e.team?.id), name: e.team?.displayName || '', short: e.team?.shortDisplayName || e.team?.displayName || '', logo: e.team?.logos?.[0]?.href || '',
           seed: parseInt(stat('playoffSeed'), 10) || 99, w: stat('wins'), l: stat('losses'), pct: stat('winPercent'),
           gb: stat('gamesBehind'), home: stat('home'), road: stat('road'), l10: stat('lasttengames'), streak: stat('streak'),
         };
@@ -749,22 +792,25 @@ async function renderStandings() {
         el('p', {}, `The Clippers are ${us.w}-${us.l} and sit ${ord(us.seed)} in the ${conf.name}. ${picture}`),
         el('p', { class: 'muted small' }, 'Seeds 1 to 6 make the playoffs. Seeds 7 to 10 go to the play-in tournament.')));
     }
+    const cols = [['W', 'Wins', 'w'], ['L', 'Losses', 'l'], ['GB', 'Games behind', 'gb']];
+    if (state.fullStats) {
+      cols.push(['PCT', 'Win percentage', 'pct'], ['Home', 'Home record', 'home'], ['Road', 'Road record', 'road'],
+        ['L10', 'Last ten games', 'l10'], ['Strk', 'Streak', 'streak']);
+    }
+    out.push(el('div', { class: 'toolbar' }, statsToggle('toggle-standings', () => renderStandings())));
     for (const c of confs) {
       out.push(el('h3', {}, c.name),
-        tableWrap(`${c.name} standings`, el('table', {},
+        tableWrap(`${c.name} standings`, el('table', { class: 'tight' },
           el('caption', { class: 'sr-only' }, `${c.name} standings`),
           el('thead', {}, el('tr', {},
-            el('th', { scope: 'col' }, 'Seed'), el('th', { scope: 'col', class: 'left' }, 'Team'),
-            [['W', 'Wins'], ['L', 'Losses'], ['PCT', 'Win percentage'], ['GB', 'Games behind'], ['Home', 'Home record'],
-              ['Road', 'Road record'], ['L10', 'Last ten games'], ['Strk', 'Streak']]
-              .map(([h, t]) => el('th', { scope: 'col' }, el('abbr', { title: t }, h))))),
+            el('th', { scope: 'col' }, el('abbr', { title: 'Seed' }, '#')), el('th', { scope: 'col', class: 'left' }, 'Team'),
+            cols.map(([h, t]) => el('th', { scope: 'col' }, el('abbr', { title: t }, h))))),
           el('tbody', {}, c.rows.map((r) => el('tr', {
             class: [r.id === TEAM_ID ? 'is-us' : '', r.seed === 7 || r.seed === 11 ? 'cutline' : ''].join(' ').trim() || null },
             el('td', { class: 'left' }, r.seed === 99 ? '-' : r.seed),
-            el('th', { scope: 'row', class: 'left' }, el('span', { class: 'team-cell' },
-              logoImg(r, 24),
-              r.name, r.id === TEAM_ID ? el('span', { class: 'tag' }, 'Clippers') : null)),
-            [r.w, r.l, r.pct, r.gb, r.home, r.road, r.l10, r.streak].map((v) => el('td', {}, v))))))));
+            el('th', { scope: 'row', class: 'left' }, el('span', { class: 'team-cell' }, logoImg(r, 24), r.short,
+              r.id === TEAM_ID ? el('span', { class: 'sr-only' }, ' (your team)') : null)),
+            cols.map(([, , k]) => el('td', {}, r[k]))))))));
     }
     out.push(stamp());
     body.replaceChildren(...out);
