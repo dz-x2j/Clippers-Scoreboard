@@ -83,9 +83,13 @@ function newWindowLink(href, label, cls) {
     label, el('span', { class: 'sr-only' }, ' (opens in a new window)'));
 }
 
-function logoImg(team, size) {
+const darkMode = window.matchMedia('(prefers-color-scheme: dark)');
+
+function logoImg(team, size, onDark = darkMode.matches) {
   if (!team.logo) return null;
-  return el('img', { src: team.logo, alt: `${team.name} logo`, width: size, height: size, loading: 'lazy' });
+  // ESPN offers a version of each logo made for dark backgrounds.
+  const src = onDark ? team.logo.replace('/teamlogos/nba/500/', '/teamlogos/nba/500-dark/') : team.logo;
+  return el('img', { src, alt: `${team.name} logo`, width: size, height: size, loading: 'lazy' });
 }
 
 function tableWrap(label, table, extraClass = '') {
@@ -408,13 +412,13 @@ function scoreCard(game, summary) {
     if (t) { detail = t.shortDetail || t.detail || detail; st = t.state || st; }
   }
   const statusLabel = st === 'in' ? 'Live' : st === 'post' ? 'Final' : 'Upcoming';
-  const side = (t) => el('div', { class: 'sb-team' },
-    logoImg(t, 64),
+  const side = (t) => el('div', { class: `sb-team ${t.id === TEAM_ID ? 'is-clippers' : ''}` },
+    logoImg(t, 64, true),
     el('span', { class: 'name' }, t.name),
     t.record ? el('span', { class: 'muted small' }, t.record) : null,
     st !== 'pre' ? el('span', { class: 'sb-score' }, t.score ?? '0') : null);
 
-  const card = el('section', { class: 'card', 'aria-labelledby': 'score-heading' },
+  const card = el('section', { class: 'card scorecard', 'aria-labelledby': 'score-heading' },
     el('h3', { id: 'score-heading', class: 'sr-only' }, `${away.name} at ${home.name}`),
     el('p', { class: 'small' },
       el('span', { class: `status-pill ${st === 'in' ? 'live' : ''}` }, statusLabel), ' ',
@@ -758,7 +762,7 @@ async function renderStandings() {
             class: [r.id === TEAM_ID ? 'is-us' : '', r.seed === 7 || r.seed === 11 ? 'cutline' : ''].join(' ').trim() || null },
             el('td', { class: 'left' }, r.seed === 99 ? '-' : r.seed),
             el('th', { scope: 'row', class: 'left' }, el('span', { class: 'team-cell' },
-              r.logo ? el('img', { src: r.logo, alt: `${r.name} logo`, width: 24, height: 24, loading: 'lazy' }) : null,
+              logoImg(r, 24),
               r.name, r.id === TEAM_ID ? el('span', { class: 'tag' }, 'Clippers') : null)),
             [r.w, r.l, r.pct, r.gb, r.home, r.road, r.l10, r.streak].map((v) => el('td', {}, v))))))));
     }
