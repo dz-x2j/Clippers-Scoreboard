@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Clippers Scoreboard</title>
+  <meta name="description" content="Live scores, stats, schedule, news, and ways to watch the LA Clippers.">
+  <meta name="theme-color" content="#12173F">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to main content</a>
+
+  <header class="site-header">
+    <div class="wrap header-row">
+      <img src="https://a.espncdn.com/i/teamlogos/nba/500-dark/lac.png" alt="LA Clippers logo" width="56" height="56">
+      <div>
+        <h1>Clippers Scoreboard</h1>
+        <p id="team-summary" class="header-sub">LA Clippers</p>
+      </div>
+    </div>
+    <nav class="wrap" aria-label="Sections">
+      <div class="tabs" role="tablist" aria-label="Clippers Scoreboard sections">
+        <button role="tab" id="tab-game" aria-controls="panel-game" aria-selected="true">Game</button>
+        <button role="tab" id="tab-schedule" aria-controls="panel-schedule" aria-selected="false" tabindex="-1">Schedule</button>
+        <button role="tab" id="tab-players" aria-controls="panel-players" aria-selected="false" tabindex="-1">Players</button>
+        <button role="tab" id="tab-standings" aria-controls="panel-standings" aria-selected="false" tabindex="-1">Standings</button>
+        <button role="tab" id="tab-news" aria-controls="panel-news" aria-selected="false" tabindex="-1">News</button>
+        <button role="tab" id="tab-watch" aria-controls="panel-watch" aria-selected="false" tabindex="-1">Watch &amp; Tickets</button>
+      </div>
+    </nav>
+  </header>
+
+  <main id="main" class="wrap" tabindex="-1">
+    <p id="announcer" class="sr-only" role="status" aria-live="polite"></p>
+
+    <section role="tabpanel" id="panel-game" aria-labelledby="tab-game" tabindex="0">
+      <h2 class="sr-only">Game</h2>
+      <div id="game-body"><p class="loading">Loading the latest game…</p></div>
+    </section>
+
+    <section role="tabpanel" id="panel-schedule" aria-labelledby="tab-schedule" tabindex="0" hidden>
+      <h2>Schedule</h2>
+      <div id="schedule-body"><p class="loading">Loading the schedule…</p></div>
+    </section>
+
+    <section role="tabpanel" id="panel-players" aria-labelledby="tab-players" tabindex="0" hidden>
+      <h2>Players</h2>
+      <div id="players-body"><p class="loading">Loading player stats…</p></div>
+    </section>
+
+    <section role="tabpanel" id="panel-standings" aria-labelledby="tab-standings" tabindex="0" hidden>
+      <h2>Standings</h2>
+      <div id="standings-body"><p class="loading">Loading standings…</p></div>
+    </section>
+
+    <section role="tabpanel" id="panel-news" aria-labelledby="tab-news" tabindex="0" hidden>
+      <h2>News</h2>
+      <div id="news-body"><p class="loading">Loading the latest articles…</p></div>
+    </section>
+
+    <section role="tabpanel" id="panel-watch" aria-labelledby="tab-watch" tabindex="0" hidden>
+      <h2>Watch &amp; Tickets</h2>
+      <div id="watch-body"><p class="loading">Loading upcoming games…</p></div>
+    </section>
+  </main>
+
+  <footer class="wrap site-footer">
+    <p>Scores and stats come from ESPN's public feeds. This is a fan project. It is not affiliated with the LA Clippers or the NBA.</p>
+  </footer>
+
+  <noscript><p class="wrap">This app needs JavaScript to load scores and stats.</p></noscript>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

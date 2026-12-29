@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Clippers Scoreboard">
+  <rect width="512" height="512" rx="96" fill="#12173F"/>
+  <circle cx="256" cy="210" r="120" fill="none" stroke="#fff" stroke-width="18"/>
+  <path d="M136 210h240M256 90v240M176 122c50 50 50 126 0 176M336 122c-50 50-50 126 0 176" fill="none" stroke="#fff" stroke-width="14"/>
+  <rect x="96" y="356" width="320" height="84" rx="16" fill="#C8102E"/>
+  <text x="256" y="418" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="800" font-size="64" fill="#fff">LAC</text>
+</svg>
