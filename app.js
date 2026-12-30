@@ -426,7 +426,7 @@ function renderGame(game, summary, next, pinned, preview, games) {
   if (!game) {
     out.push(el('p', { class: 'empty' }, 'No games have been played yet this season.'));
   } else {
-    out.push(scoreCard(game, summary));
+    out.push(scoreCard(game, summary), X.recapSection(game, summary));
   }
   if (next && !pinned && (!game || game.state !== 'in')) out.push(X.matchupPreview(next, preview, games || []));
   if (game && summary) {
