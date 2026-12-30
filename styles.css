@@ -440,3 +440,10 @@ table.factors th[scope="row"] { white-space: normal; }
 .lineups p { margin: 0; }
 .lineup-names { font-weight: 700; margin-bottom: 0.25rem !important; }
 .total-row th, .total-row td { font-weight: 800; }
+
+/* ---------- Game recap ---------- */
+.recap h4 { border-bottom: 1px dotted var(--border); padding-bottom: 0.2rem; }
+.recap-team { margin: 0.5rem 0 0; font-family: var(--narrow); font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em; font-size: 0.85rem; color: var(--accent); }
+.recap-list { margin: 0 0 0.5rem; }
+.recap-list dt { font-weight: 700; margin-top: 0.4rem; }
+.recap-list dd { margin: 0; color: var(--muted); }

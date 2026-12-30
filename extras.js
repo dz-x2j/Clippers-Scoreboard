@@ -520,5 +520,135 @@ export function initExtras(ctx) {
     body.replaceChildren(...out);
   }
 
-  return { winProbSection, shotChartSection, loadPreview, matchupPreview, renderInsights };
+  /* ================= Game recap ================= */
+
+  function recapSection(game, summary) {
+    if (!summary || game.state !== 'post') return null;
+    const comp = summary.header?.competitions?.[0];
+    const usC = comp?.competitors?.find((c) => String(c.team?.id) === TEAM_ID);
+    const themC = comp?.competitors?.find((c) => c !== usC);
+    if (!usC || !themC) return null;
+    const usHome = usC.homeAway === 'home';
+    const us = Number(usC.score); const them = Number(themC.score);
+    const won = us > them;
+    const opp = game.them.short || game.them.name;
+    const winner = won ? 'Clippers' : opp;
+    const qName = (n) => (n <= 4 ? `${ordinal(n)} quarter` : n === 5 ? 'overtime' : `${ordinal(n - 4)} overtime`);
+    const box = (c) => (summary.boxscore?.teams || []).find((t) => String(t.team?.id) === String(c.team?.id));
+    const stat = (c, name) => box(c)?.statistics?.find((s) => s.name === name)?.displayValue;
+    const n = (c, name) => parseFloat(stat(c, name)) || 0;
+    const made = (c, name) => parseFloat(String(stat(c, name) || '0').split('-')[0]) || 0;
+
+    /* What happened */
+    const story = [];
+    const margin = Math.abs(us - them);
+    const periods = usC.linescores?.length || 4;
+    const place = usHome ? 'at home' : `in ${(game.city || '').split(',')[0] || 'a road game'}`;
+    const verb = won ? (margin >= 15 ? 'rolled past' : 'beat') : (margin >= 15 ? 'fell hard to' : 'lost to');
+    const record = usC.record?.[0]?.summary;
+    story.push(`The Clippers ${verb} the ${opp} ${us}-${them} ${place}${periods > 4 ? ' in overtime' : ''}.${record ? ` They are now ${record}.` : ''}`);
+
+    const ourLead = n(usC, 'largestLead'); const theirLead = n(themC, 'largestLead');
+    if (!won && ourLead >= 10) story.push(`They led by as many as ${ourLead} points but could not hold on.`);
+    else if (won && theirLead >= 10) story.push(`They came back from ${theirLead} points down.`);
+    else if (won && ourLead >= 20) story.push(`They led by as many as ${ourLead} points.`);
+    else if (!won && theirLead >= 20) story.push(`They trailed by as many as ${theirLead} points.`);
+
+    const quarters = (usC.linescores || []).map((l, i) => ({ q: i + 1, us: Number(l.displayValue), them: Number(themC.linescores?.[i]?.displayValue) }));
+    const swing = quarters.filter((q) => (won ? q.us > q.them : q.them > q.us)).sort((a, b) => Math.abs(b.us - b.them) - Math.abs(a.us - a.them))[0];
+    if (swing && Math.abs(swing.us - swing.them) >= 6) {
+      story.push(`The ${winner} won the ${qName(swing.q)} ${won ? `${swing.us}-${swing.them}` : `${swing.them}-${swing.us}`}.`);
+    }
+
+    // Lead changes, biggest run and the basket that put the winner ahead for good
+    let run = { team: null, pts: 0, period: 1 }; let best = { pts: 0 };
+    let ahead = 0; let decider = null; let pu = 0; let pt = 0;
+    for (const p of summary.plays || []) {
+      const a = usHome ? p.homeScore : p.awayScore; const b = usHome ? p.awayScore : p.homeScore;
+      if (a == null || b == null || (a === pu && b === pt)) continue;
+      const side = a > pu ? 'us' : 'them'; const pts = a > pu ? a - pu : b - pt;
+      run = run.team === side ? { ...run, pts: run.pts + pts } : { team: side, pts, period: p.period?.number || 1 };
+      if (run.pts > best.pts) best = { ...run };
+      const now = Math.sign(a - b);
+      if (now !== 0 && now !== ahead) { ahead = now; decider = p; }
+      pu = a; pt = b;
+    }
+    const changes = n(usC, 'leadChanges');
+    if (changes >= 8) story.push(`The lead changed hands ${changes} times.`);
+    if (best.pts >= 9) story.push(`The longest run was ${best.pts}-0 by the ${best.team === 'us' ? 'Clippers' : opp} in the ${qName(best.period)}.`);
+    if (decider && margin <= 8 && (decider.period?.number || 1) >= 4) {
+      const clock = String(decider.clock?.displayValue || '');
+      const left = clock.includes(':') ? clock : `${clock} seconds`;
+      story.push(`The ${winner} went ahead for good with ${left} left in the ${qName(decider.period.number)}.`);
+    }
+
+    const wp = summary.winprobability || [];
+    if (wp.length > 20) {
+      const vals = wp.map((w) => 100 * (usHome ? w.homeWinPercentage : 1 - w.homeWinPercentage));
+      const peak = Math.round(Math.max(...vals)); const low = Math.round(Math.min(...vals));
+      if (!won && peak >= 80) story.push(`ESPN gave the Clippers a ${peak}% chance to win at their best moment.`);
+      if (won && low <= 20) story.push(`ESPN gave the Clippers only a ${low}% chance to win at their lowest moment.`);
+    }
+
+    /* Top performers */
+    const lines = (c) => {
+      const grp = (summary.boxscore?.players || []).find((g) => String(g.team?.id) === String(c.team?.id))?.statistics?.[0];
+      if (!grp) return [];
+      const col = (l) => grp.labels.indexOf(l);
+      return (grp.athletes || []).filter((a) => a.stats?.length).map((a) => ({
+        name: a.athlete?.displayName, pts: Number(a.stats[col('PTS')]) || 0, reb: Number(a.stats[col('REB')]) || 0,
+        ast: Number(a.stats[col('AST')]) || 0, fg: a.stats[col('FG')], three: a.stats[col('3PT')],
+      })).sort((a, b) => b.pts - a.pts);
+    };
+    const describe = (p) => {
+      const extra = [];
+      if (p.reb >= 7) extra.push(`${p.reb} rebounds`);
+      if (p.ast >= 5) extra.push(`${p.ast} assists`);
+      const threes = parseInt(p.three, 10) || 0;
+      if (threes >= 4) extra.push(`${threes} three-pointers`);
+      return `${p.pts} points${extra.length ? `, ${extra.join(', ')}` : ''} on ${p.fg} shooting`;
+    };
+    const stars = (c) => lines(c).slice(0, 3).map((p) => [el('dt', {}, p.name), el('dd', {}, describe(p))]);
+
+    /* Key numbers */
+    const compare = [
+      ['Three-pointers made', made(usC, 'threePointFieldGoalsMade-threePointFieldGoalsAttempted'), made(themC, 'threePointFieldGoalsMade-threePointFieldGoalsAttempted'), 1.5],
+      ['Turnovers', n(usC, 'totalTurnovers'), n(themC, 'totalTurnovers'), 1],
+      ['Rebounds', n(usC, 'totalRebounds'), n(themC, 'totalRebounds'), 1],
+      ['Points in the paint', n(usC, 'pointsInPaint'), n(themC, 'pointsInPaint'), 1],
+      ['Fast break points', n(usC, 'fastBreakPoints'), n(themC, 'fastBreakPoints'), 1],
+      ['Free throws made', made(usC, 'freeThrowsMade-freeThrowsAttempted'), made(themC, 'freeThrowsMade-freeThrowsAttempted'), 1],
+      ['Assists', n(usC, 'assists'), n(themC, 'assists'), 1],
+    ].filter((r) => r[1] || r[2]).sort((a, b) => Math.abs(b[1] - b[2]) * b[3] - Math.abs(a[1] - a[2]) * a[3]).slice(0, 4);
+
+    const card = el('section', { class: 'card recap', 'aria-labelledby': 'recap-heading' },
+      el('h3', { id: 'recap-heading' }, 'Game recap'),
+      el('ul', { class: 'stories' }, story.map((s) => el('li', {}, s))));
+
+    const ours = stars(usC); const theirs = stars(themC);
+    if (ours.length || theirs.length) {
+      card.append(el('h4', {}, 'Top performers'),
+        ours.length ? el('div', {}, el('p', { class: 'recap-team' }, 'Clippers'), el('dl', { class: 'recap-list' }, ours)) : null,
+        theirs.length ? el('div', {}, el('p', { class: 'recap-team' }, opp), el('dl', { class: 'recap-list' }, theirs)) : null);
+    }
+    if (compare.length) {
+      card.append(el('h4', {}, 'Key numbers'),
+        tableWrap('Key numbers', el('table', { class: 'tight' },
+          el('caption', { class: 'sr-only' }, 'The biggest differences between the two teams'),
+          el('thead', {}, el('tr', {}, el('th', { scope: 'col' }, 'Stat'), el('th', { scope: 'col' }, usC.team.abbreviation), el('th', { scope: 'col' }, themC.team.abbreviation))),
+          el('tbody', {}, compare.map(([label, a, b]) => el('tr', {}, el('th', { scope: 'row' }, label), el('td', {}, a), el('td', {}, b)))))));
+    }
+
+    const article = summary.article;
+    if (article?.type === 'Recap' && article.headline) {
+      const href = (article.links?.web?.href || '').replace(/^http:/, 'https:');
+      card.append(el('h4', {}, "ESPN's recap"), el('p', {}, article.headline),
+        href ? el('div', { class: 'btn-row' }, newWindowLink(href, 'Read the full recap on ESPN', 'btn')) : null);
+    } else {
+      card.append(el('p', { class: 'muted small' }, "ESPN's written recap is not posted yet. A link will appear here when it is ready."));
+    }
+    return card;
+  }
+
+  return { recapSection, winProbSection, shotChartSection, loadPreview, matchupPreview, renderInsights };
 }
