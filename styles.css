@@ -447,3 +447,17 @@ table.factors th[scope="row"] { white-space: normal; }
 .recap-list { margin: 0 0 0.5rem; }
 .recap-list dt { font-weight: 700; margin-top: 0.4rem; }
 .recap-list dd { margin: 0; color: var(--muted); }
+
+/* ---------- Add to calendar ---------- */
+.cal-menu { width: 100%; }
+.cal-menu > summary { list-style: none; display: flex; align-items: center; justify-content: center; gap: 0.4rem; width: 100%; cursor: pointer; white-space: nowrap; }
+.cal-menu > summary::-webkit-details-marker { display: none; }
+.cal-menu > summary .ico { width: 1.15em; height: 1.15em; }
+.cal-options { display: grid; grid-template-columns: 1fr 1fr; margin-top: 0.4rem; border: 1px solid var(--border); background: var(--surface); }
+.cal-option { display: flex; align-items: center; justify-content: center; min-height: 2.75rem; padding: 0.3rem 0.5rem; border: 0; background: none; color: var(--link); font: inherit; font-weight: 700; font-size: 0.9rem; text-align: center; text-decoration: underline; cursor: pointer; }
+.cal-option + .cal-option { border-left: 1px solid var(--border); }
+.cal-option:hover { background: var(--surface-2); }
+.sg-side .cal-options { grid-template-columns: 1fr; }
+.sg-side .cal-option + .cal-option { border-left: 0; border-top: 1px solid var(--border); }
+.sg-side .cal-menu > summary { font-size: 0.85rem; padding-left: 0.4rem; padding-right: 0.4rem; }
+.gc-actions .cal-menu > summary { min-height: 3rem; }

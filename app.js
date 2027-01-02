@@ -288,6 +288,17 @@ function downloadIcs(g) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+// One "Add to calendar" button. Tapping it shows the two calendar choices.
+function calendarMenu(g, title) {
+  const when = `${title}, ${fmtDate.format(g.date)}`;
+  return el('details', { class: 'cal-menu' },
+    el('summary', { class: 'btn small-btn' }, icon('calendar'), el('span', {}, 'Add to calendar', el('span', { class: 'sr-only' }, `, ${when}`))),
+    el('div', { class: 'cal-options', role: 'group', 'aria-label': `Choose a calendar for ${when}` },
+      newWindowLink(googleCalUrl(g), el('span', {}, 'Google', el('span', { class: 'sr-only' }, ` Calendar, ${when}`)), 'cal-option'),
+      el('button', { class: 'cal-option', type: 'button', onclick: () => downloadIcs(g),
+        'aria-label': `Apple or other calendar, ${when}` }, 'Apple or other')));
+}
+
 /* ---------- extras: analytics, charts, preview ---------- */
 
 const X = initExtras({
@@ -428,7 +439,6 @@ function renderGame(game, summary, next, pinned, preview, games) {
   } else {
     out.push(scoreCard(game, summary), X.recapSection(game, summary));
   }
-  if (next && !pinned && (!game || game.state !== 'in')) out.push(X.matchupPreview(next, preview, games || []));
   if (game && summary) {
     out.push(el('h3', {}, pinned || game.state !== 'in' ? 'Game details' : 'Live details'),
       boxScoreSection(summary), teamStatsSection(game, summary),
@@ -437,6 +447,8 @@ function renderGame(game, summary, next, pinned, preview, games) {
   } else if (game) {
     out.push(el('p', { class: 'empty' }, 'Detailed stats are not available for this game yet.'));
   }
+  // The next game comes last, after everything about the game just played.
+  if (next && !pinned && (!game || game.state !== 'in')) out.push(X.matchupPreview(next, preview, games || []));
   out.push(el('div', { class: 'toolbar' }, stamp(),
     el('button', { class: 'btn', type: 'button', id: 'refresh-game', onclick: () => refreshGame() }, 'Refresh')));
 
@@ -646,7 +658,7 @@ async function renderSchedule(force) {
         side.append(
           el('p', { class: 'sg-result' }, g.timeValid ? fmtTime.format(g.date) : 'Time to be announced'),
           el('p', { class: 'muted small' }, g.broadcasts.map((b) => b.name).join(', ') || 'Channel to be announced'),
-          g.timeValid ? newWindowLink(googleCalUrl(g), el('span', {}, 'Add to calendar', el('span', { class: 'sr-only' }, `, ${fmtDate.format(g.date)} ${title}`)), 'btn small-btn') : null);
+          g.timeValid ? calendarMenu(g, title) : null);
       }
       return el('li', { class: 'sched-game' },
         logoImg(g.them, 40),
@@ -964,11 +976,7 @@ async function renderWatch() {
             : el('span', { class: 'muted' }, 'Channel to be announced')),
         el('div', { class: 'gc-actions' },
           actions,
-          g.timeValid ? el('div', { class: 'cal-row', role: 'group', 'aria-label': `Add to calendar, ${title}` },
-            el('span', { class: 'gc-label' }, icon('calendar'), 'Add to calendar'),
-            newWindowLink(googleCalUrl(g), el('span', {}, 'Google', sr.cloneNode(true)), 'btn small-btn'),
-            el('button', { class: 'btn small-btn', type: 'button', onclick: () => downloadIcs(g),
-              'aria-label': `Apple or other calendar, ${title}, ${fmtDate.format(g.date)}` }, 'Apple or other')) : null));
+          g.timeValid ? calendarMenu(g, title) : null));
     });
 
     const linkBtn = (href, label, cls = '') => {
